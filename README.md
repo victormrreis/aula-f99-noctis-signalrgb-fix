@@ -1,16 +1,22 @@
 # AULA F99 Noctis / Brazilian ABNT2 — SignalRGB `0xC3` fix
 
-Community-tested workaround for an **AULA F99 Noctis / Brazilian ABNT2** that SignalRGB detects only as **“Sinowealth Device”**.
+Does SignalRGB show your **AULA F99 Noctis ABNT2** as **“Sinowealth Device”**? Check the device log for `Unknown Device ID: [195]`. On the tested keyboard, SignalRGB could open the HID interface but had no entry for model `195` (`0xC3`). This community fix maps that ID to the F99 lighting layout already in SignalRGB.
+
+[Leia em português](README-PTBR.md) · [Install over USB](#install) · [Uninstall](#uninstall) · [Technical summary](#technical-summary)
+
+> [!IMPORTANT]
+> **Use the USB cable for lighting effects.** The default installation covers USB only. The experimental receiver plugin runs at about 21 fps compared with about 44 fps over USB. **Do not flash the keyboard firmware.**
 
 ## Tested device
 
-- Keyboard: **AULA F99 Noctis**
-- Layout: **Brazilian ABNT2**
-- USB VID:PID: **`258A:010C`**
-- SinoWealth internal model/device ID: **`195` decimal / `0xC3`**
-- Connections tested: **USB wired** and **2.4 GHz receiver** (`3554:FA09`, per-key, see below)
+The tests used an **AULA F99 Noctis** with a Brazilian **ABNT2** layout and SignalRGB **2.5.86**.
 
-SignalRGB successfully opens the keyboard's vendor HID endpoint, but an affected build logs:
+| Connection | USB VID:PID | What SignalRGB showed before the fix |
+|---|---|---|
+| USB cable | `258A:010C` | Sinowealth Device, internal model ID `195` (`0xC3`) |
+| 2.4 GHz receiver | `3554:FA09` | OEM Wireless Keyboard, one LED for the whole board |
+
+Other SinoWealth keyboards share `258A:010C`. Check the keyboard model and the **internal ID** in the wired device log before installing. These are the messages seen on the tested unit.
 
 ```text
 Unknown Device ID: [195]
@@ -18,48 +24,38 @@ Model not found in library!
 Unknown protocol for 195
 ```
 
-The stock SinoWealth controller already contains the **AULA F99** LED layout. This fix adds `195 / 0xC3` as another F99 variant and reuses that existing layout.
+## Install
 
-## 2.4 GHz receiver (dongle): per-key RGB
+1. Download this repository or the latest release ZIP and extract it.
+2. Connect the keyboard by USB. Save any changes and close SignalRGB completely. The installer stops any remaining SignalRGB processes.
+3. Open PowerShell in the extracted folder and run the command below.
 
-> [!WARNING]
-> **Optional pre-release, still in development — not recommended yet.** Per-key RGB over the 2.4 GHz dongle works, but animation is still quite choppy (~21 fps vs ~44 fps wired). For SignalRGB effects, use the **USB cable**.
->
-> The installer does **not** install it by default. To try it, download the [v1.1.0-beta.1 pre-release](https://github.com/victormrreis/aula-f99-noctis-signalrgb-fix/releases/tag/v1.1.0-beta.1) (or this repo) and run:
->
-> ```powershell
-> powershell -ExecutionPolicy Bypass -File .\scripts\Install.ps1 -Dongle
-> ```
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Install.ps1
+```
 
-Over the 2.4 GHz receiver the keyboard enumerates as **`3554:FA09`** ("2.4G Wireless Receiver"). The stock SignalRGB plugin for that ID shows it as **“OEM Wireless Keyboard”** with a single LED (solid color only).
+4. Reopen SignalRGB and look for **AULA F99 Noctis ABNT2** in place of **Sinowealth Device**.
 
-[`plugins/OEM_Keyboard_Wireless_Controller.js`](plugins/OEM_Keyboard_Wireless_Controller.js) replaces that plugin as a user override and shows the keyboard as **AULA F99 Noctis (2.4G)** with the full F99 per-key layout.
+If the installer cannot find the built-in plugin, open or update SignalRGB once, close it and try again. If the F99 entry has changed, **do not force the patch**. Report the SignalRGB version and a device log with personal details removed.
 
-- Protocol: 20-byte output reports on interface 1, usage page `0xFF02`. Per-key payload is a stream of `[R, G, B, count, keycodes…]` groups split across packets. Based on community reverse engineering in [OpenRGB issue #5166](https://gitlab.com/CalcProgrammer1/OpenRGB/-/work_items/5166).
-- The receiver keycodes are the same values as the wired SinoWealth F99 LED indexes, so the same layout is used on both connections.
-- The 2.4G link is the bottleneck (measured, see [`diagnostics/2.4g-receiver-measurements.txt`](diagnostics/2.4g-receiver-measurements.txt)): animation stays smooth only with frames of up to ~10 packets and below ~230 packets/s. A frame with a unique color per key would need ~38 packets.
-- So each frame is reduced to an **adaptive palette** (median cut) that fits a packet budget, and frames are paced by size (≤ ~230 packets/s).
-- SignalRGB sleeps ~33 ms after every Render by default; since a 10-packet frame already blocks ~28 ms in `device.write`, the plugin calls `device.setFrameRateTarget(60)` to get ~21 fps instead of ~16 fps. SignalRGB marks that API as development-only.
-- Even so, 2.4G tops out around ~21 fps (wired: ~44 fps), so fast effects look less fluid than on the cable. Dropping to 8 packets did not change it, which points at the keyboard/radio itself.
-- Device settings:
-  - **2.4G Smoothness / Colors**: packet budget per frame. *Balanced (10 packets)* is the default; *Smoothest (8)* is safest; *More colors (13)* may stutter.
-  - **2.4G Motion Smoothing**: Off / Light / Medium (default) / Strong. Blends each frame with the previous one so colors glide at ~21 fps instead of jumping; stronger reacts a bit later.
-  - **2.4G Log Stats**: logs fps, packets/frame and palette size to the device console every 5 s.
-- The solid-color command (`0x23`) animates poorly on this keyboard, so single-color frames are sent per-key too.
-- The device position on the SignalRGB **Layout** canvas is chosen by SignalRGB, not by plugins. If it lands in an odd spot, move it once; SignalRGB remembers it.
-- The extra ABNT2 keys are not mapped, same as the wired layout.
+## Uninstall
 
-Tested on an AULA F99 Noctis ABNT2 with SignalRGB 2.5.86.
+> [!CAUTION]
+> The uninstaller checks **both** the wired and wireless plugin filenames, even if you installed only the USB fix. Save a separate copy of any custom plugins you want to keep before running it.
+
+Close SignalRGB and run this command from the extracted folder.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Uninstall.ps1
+```
+
+For each plugin, the script removes the user copy and attempts to restore the most recent matching backup. With no backup, SignalRGB loads the built-in plugin after restart. Reopen SignalRGB to check the result.
 
 ## What the installer does
 
-The repository does **not** redistribute SignalRGB's full built-in SinoWealth plugin.
+The repository does **not** redistribute the full SignalRGB SinoWealth plugin. [`Install.ps1`](scripts/Install.ps1) looks for `Sinowealth_Keyboard_Controller.js` on your PC, backs up any existing user copy and writes the patched copy under `WhirlwindFX\Plugins` in your Documents folder. The built-in file stays in place.
 
-Instead, `scripts/Install.ps1`:
-
-1. Locates the SignalRGB built-in `Sinowealth_Keyboard_Controller.js` on your PC.
-2. Copies it into your SignalRGB **user Plugins** directory.
-3. Adds only this model mapping:
+The wired patch adds one model entry.
 
 ```js
 195: {
@@ -69,59 +65,46 @@ Instead, `scripts/Install.ps1`:
 },
 ```
 
-4. Only with `-Dongle`: copies the experimental `plugins/OEM_Keyboard_Wireless_Controller.js` into the same user **Plugins** directory for the 2.4 GHz receiver, backing up any existing copy first.
-5. Restarts are left to the user so SignalRGB reloads cleanly.
+When the built-in plugin already recognises ID `195`, the script skips the wired patch. If you opt into `-Dongle`, it installs the receiver plugin separately, backing up any existing copy first. Neither option flashes the keyboard or changes the Windows keyboard mapping in the registry.
 
-No keyboard firmware is flashed and no Windows keyboard registry mapping is modified.
+## 2.4 GHz receiver (dongle): per-key RGB
 
-## Install
+> [!WARNING]
+> **Optional pre-release. Not recommended for everyday use.** Fast effects still stutter on the receiver. For testing, download the [v1.1.0-beta.1 pre-release](https://github.com/victormrreis/aula-f99-noctis-signalrgb-fix/releases/tag/v1.1.0-beta.1) or the repository, extract it and close SignalRGB. In PowerShell, from the extracted folder, run the following command.
+>
+> ```powershell
+> powershell -ExecutionPolicy Bypass -File .\scripts\Install.ps1 -Dongle
+> ```
 
-1. Download this repository or the latest Release ZIP.
-2. Close SignalRGB completely.
-3. Open PowerShell in the extracted folder.
-4. Run:
+The receiver identifies itself as **2.4G Wireless Receiver**. The [wireless plugin](plugins/OEM_Keyboard_Wireless_Controller.js) overrides the stock single-colour mapping and shows **AULA F99 Noctis (2.4G)** with per-key lighting. Both connections use the same F99 layout. The extra ABNT2 keys remain unmapped.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Install.ps1
-```
+### Choosing a setting
 
-5. Open SignalRGB again.
+| SignalRGB control | Effect |
+|---|---|
+| **2.4G Smoothness / Colors** | Start with **Balanced** (10 packets per frame). **Smoothest** (8) uses fewer packets. **More colors** (13) may stutter. |
+| **2.4G Motion Smoothing** | Off, Light, Medium (default) or Strong. Blending with the previous frame softens colour changes at the cost of a little extra delay. |
+| **2.4G Log Stats** | Reports fps, packets per frame and palette size in the device console every five seconds. |
 
-The device should appear as:
+SignalRGB controls the keyboard position on the **Layout** canvas. Drag it into place once and SignalRGB remembers the position.
 
-```text
-AULA F99 Noctis ABNT2
-```
+### Why the receiver is slower
 
-instead of:
+The receiver uses 20-byte output reports on interface 1, usage page `0xFF02`. Each colour group contains `[R, G, B, count, keycodes…]` and can span packets. The keycodes match the wired F99 LED indexes. This work builds on the community research in [OpenRGB issue #5166](https://gitlab.com/CalcProgrammer1/OpenRGB/-/work_items/5166).
 
-```text
-Sinowealth Device
-```
+The [receiver measurements](diagnostics/2.4g-receiver-measurements.txt) showed smooth motion at up to about 10 packets per frame and below roughly 230 packets per second. Giving every key a unique colour would take about 38 packets per frame. The plugin uses a median-cut palette to fit the selected budget and spaces frames according to their size. It sends even single-colour frames per key because the solid command (`0x23`) stutters. It reserves that command for turning all LEDs off.
 
-## Uninstall
-
-Run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Uninstall.ps1
-```
-
-Then reopen SignalRGB.
-
-If a previous custom SinoWealth plugin existed, the uninstaller attempts to restore the newest backup created by the installer.
+In SignalRGB, writing 10 packets took about 28 ms in `device.write`. The default wait after `Render` added about 33 ms. Calling `device.setFrameRateTarget(60)` brought the observed rate from about 16 to 21 fps. SignalRGB marks this API as development-only. Reducing the budget to eight packets gave no visible improvement, suggesting the radio or keyboard limits the frame rate.
 
 ## Important notes
 
-- **Do not flash keyboard firmware for this fix.**
-- This fix was tested on a unit returning model ID **`0xC3 / 195`**.
-- `258A:010C` alone is **not enough** to identify an F99 Noctis because multiple SinoWealth devices can share that VID:PID.
-- A user plugin override can supersede future SignalRGB built-in updates for that plugin.
-- Once SignalRGB adds `0xC3` upstream, remove this override and use the stock plugin again.
+- This workaround was tested on one keyboard reporting `0xC3`. A matching VID:PID alone cannot establish compatibility.
+- A user plugin takes precedence over future built-in updates. When SignalRGB adds this model, remove the old override and check that the stock plugin loads.
+- No firmware update is required.
 
 ## Technical summary
 
-Observed device information:
+The wired controller already knows the F99 LED positions. Adding model `195` lets SignalRGB select that layout for the following device.
 
 ```text
 VID:PID:       258A:010C
@@ -131,18 +114,8 @@ Usage page:    0xFF00
 Collection:    6
 ```
 
-Before the fix:
-
-```text
-Unknown Device ID: [195]
-Model not found in library!
-Unknown protocol for 195
-```
-
-After adding the model mapping, SignalRGB uses the existing `F99` LED layout successfully.
-
-See [`PATCH.md`](PATCH.md) and [`diagnostics/signalrgb-device-id-0xC3.txt`](diagnostics/signalrgb-device-id-0xC3.txt).
+See [`PATCH.md`](PATCH.md) and the [original diagnostic log](diagnostics/signalrgb-device-id-0xC3.txt).
 
 ## Disclaimer
 
-This is a community workaround and is not an official SignalRGB or AULA release. SignalRGB, WhirlwindFX, AULA and SinoWealth are trademarks or names belonging to their respective owners.
+This community workaround is independent of SignalRGB and AULA. SignalRGB, WhirlwindFX, AULA and SinoWealth are trademarks or names belonging to their respective owners.
